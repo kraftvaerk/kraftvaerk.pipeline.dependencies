@@ -1,0 +1,66 @@
+parameters:
+- name: nodeVersion
+  type: string
+  default: '20.x'
+  displayName: 'Version of Node.js to install'
+
+- name: targetPath
+  type: string
+  default: '$(Build.SourcesDirectory)'
+  displayName: 'Path to the npm project to scan (directory containing package.json, or the manifest file itself)'
+
+- name: cyclonedxNpmVersion
+  type: string
+  default: '6.0.1'
+  displayName: 'Version of @cyclonedx/cyclonedx-npm to install'
+
+- name: outputArtifactName
+  type: string
+  default: 'SBOM'
+  displayName: 'Name of the SBOM artifact to publish'
+
+- name: cycloneDxSpecVersion
+  type: string
+  default: '1.6'
+  displayName: 'Version of CycloneDX specification to use for the SBOM'
+
+- name: packageLockOnly
+  type: boolean
+  default: true
+  displayName: 'Whether to only use the lock file, ignoring node_modules'
+
+
+steps:
+  - task: UseNode@1
+    displayName: 'Install Node.js'
+    inputs:
+      version: ${{ parameters.nodeVersion }}
+
+  - task: PowerShell@2
+    displayName: 'Generate SBOM'
+    inputs:
+      pwsh: true
+      targetType: 'inline'
+      script: |
+        $commandArgs = @(
+            "--yes", "@cyclonedx/cyclonedx-npm@${{ parameters.cyclonedxNpmVersion }}",
+            "--output-file", "$(Build.ArtifactStagingDirectory)/sbom.cdx.json",
+            "--output-format", "JSON",
+            "--spec-version", "${{ parameters.cycloneDxSpecVersion }}"
+        )
+
+        if ($${{ parameters.packageLockOnly }}) {
+            $commandArgs += "--package-lock-only"
+        }
+
+        $commandArgs += "${{ parameters.targetPath }}"
+
+        Write-Host "Running command with arguments: $commandArgs"
+
+        npx @commandArgs
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish SBOM Artifact'
+    inputs:
+      targetPath: "$(Build.ArtifactStagingDirectory)/sbom.cdx.json"
+      artifactName: ${{ parameters.outputArtifactName }}
